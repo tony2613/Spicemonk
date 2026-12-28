@@ -1,36 +1,42 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SpiceRoute — AI-Powered Spice Export Management Platform
 
-## Getting Started
+A full-stack international spice export company website and AI-powered logistics management platform built in **phases**.
 
-First, run the development server:
+## Current Status: Phase 1 Complete
+- Public-facing company website (`/`, `/about`, `/products`, `/products/[slug]`, `/capabilities`, `/contact`) connected to the live database.
+- Working contact/enquiry form (`POST /api/enquiries`) that persists enquiries and creates dashboard notifications.
+- Secure authentication (`/login`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/me`) with `scrypt` password hashing, HMAC-signed HttpOnly cookies, and role-based access (`SUPER_ADMIN`, `ADMIN`, `EMPLOYEE`, `VIEWER`).
+- Private Admin Dashboard (`/dashboard`) inspired by the reference logistics hub design:
+  - Light & dark mode support with `#F95700` orange accents.
+  - Interactive **3D Shipping Container Viewer** (Three.js) with drag-to-orbit, zoom, reset, and container switcher.
+  - Real-time KPI cards, inventory bar chart (Recharts), recent shipments panel, route progress list, and audit activity log loaded from the database.
+- Full relational Prisma schema covering all 18 domain entities (`User`, `Product`, `Warehouse`, `WarehouseReading`, `Supplier`, `PurchaseOrder`, `InventoryBatch`, `InventoryMovement`, `QualityInspection`, `Buyer`, `ExportOrder`, `OrderItem`, `Container`, `Shipment`, `Payment`, `Document`, `Notification`, `ActivityLog`, `Enquiry`).
+
+## Quick Start
 
 ```bash
+cd spice-export-platform
+cp .env.example .env
+npm install
+npx prisma db push
+npx prisma generate
+npx tsx prisma/seed.ts
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) for the public website and [http://localhost:3000/login](http://localhost:3000/login) for the admin dashboard.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Seeded Test Accounts (Phase 1)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Role | Email | Password |
+| :--- | :--- | :--- |
+| Super Admin | `admin@spiceroute.io` | `Admin@12345` |
+| Admin | `ops@spiceroute.io` | `Ops@12345` |
+| Employee | `qa@spiceroute.io` | `Qa@12345` |
+| Viewer | `viewer@spiceroute.io` | `View@12345` |
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Switching to PostgreSQL / Supabase
+Phase 1 uses SQLite (`file:./dev.db`) for zero-config local execution. To deploy against PostgreSQL or Supabase:
+1. Update `provider = "postgresql"` in `prisma/schema.prisma`.
+2. Set `DATABASE_URL` in `.env` to your PostgreSQL connection string.
+3. Run `npx prisma db push` and `npx tsx prisma/seed.ts`.

@@ -1,0 +1,337 @@
+// Prisma schema for SpiceRoute — AI-Powered Spice Export Management Platform
+// Configured with SQLite for zero-config local development.
+// To use PostgreSQL / Supabase in production, change provider to "postgresql"
+// and update DATABASE_URL in .env.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// 1. Users & Roles
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique
+  name         String
+  passwordHash String
+  role         String        @default("VIEWER") // SUPER_ADMIN | ADMIN | EMPLOYEE | VIEWER
+  department   String?
+  avatarUrl    String?
+  isActive     Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  activityLogs ActivityLog[]
+  inspections  QualityInspection[]
+  notifications Notification[]
+}
+
+// 2. Public Website & Catalog Products
+model Product {
+  id              String   @id @default(cuid())
+  slug            String   @unique
+  name            String
+  category        String
+  origin          String
+  shortSummary    String
+  description     String
+  grades          String   // JSON array of grade strings
+  packagingOptions String  // JSON array of packaging options
+  specifications  String   // JSON object of specs (moisture, volatile oil, etc.)
+  certifications  String   // JSON array of cert names
+  pricePerKgUsd   Float
+  imageUrl        String?
+  isFeatured      Boolean  @default(false)
+  isPublished     Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  batches         InventoryBatch[]
+  orderItems      OrderItem[]
+  purchaseOrders  PurchaseOrder[]
+}
+
+// 3. Warehouses
+model Warehouse {
+  id             String   @id @default(cuid())
+  code           String   @unique
+  name           String
+  location       String
+  capacityMt     Float
+  usedMt         Float    @default(0)
+  temperatureC   Float
+  humidityPct    Float
+  lastInspected  DateTime @default(now())
+  status         String   @default("OPTIMAL") // OPTIMAL | WARNING | CRITICAL
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  batches        InventoryBatch[]
+  readings       WarehouseReading[]
+}
+
+model WarehouseReading {
+  id           String    @id @default(cuid())
+  warehouseId  String
+  warehouse    Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  temperatureC Float
+  humidityPct  Float
+  recordedBy   String
+  source       String    @default("MANUAL") // MANUAL | IOT_SENSOR
+  recordedAt   DateTime  @default(now())
+}
+
+// 4. Suppliers
+model Supplier {
+  id            String          @id @default(cuid())
+  code          String          @unique
+  name          String
+  contactPerson String
+  email         String
+  phone         String
+  address       String
+  region        String
+  rating        Float           @default(4.5)
+  onTimeRatePct Float           @default(92)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  batches       InventoryBatch[]
+  purchaseOrders PurchaseOrder[]
+}
+
+// 5. Procurement / Purchase Orders
+model PurchaseOrder {
+  id              String    @id @default(cuid())
+  poNumber        String    @unique
+  supplierId      String
+  supplier        Supplier  @relation(fields: [supplierId], references: [id])
+  productId       String
+  product         Product   @relation(fields: [productId], references: [id])
+  quantityKg      Float
+  receivedKg      Float     @default(0)
+  unitCostUsd     Float
+  totalCostUsd    Float
+  status          String    @default("ORDERED") // DRAFT | ORDERED | PARTIAL | RECEIVED | CANCELLED
+  expectedDate    DateTime
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+// 6. Inventory Batches
+model InventoryBatch {
+  id                String              @id @default(cuid())
+  batchNumber       String              @unique
+  productId         String
+  product           Product             @relation(fields: [productId], references: [id])
+  supplierId        String
+  supplier          Supplier            @relation(fields: [supplierId], references: [id])
+  warehouseId       String
+  warehouse         Warehouse           @relation(fields: [warehouseId], references: [id])
+  grade             String
+  quantityKg        Float
+  availableKg       Float
+  reservedKg        Float               @default(0)
+  unit              String              @default("kg")
+  procurementDate   DateTime
+  expiryDate        DateTime
+  status            String              @default("AVAILABLE") // AVAILABLE | LOW_STOCK | QUARANTINE | RESERVED | DEPLETED
+  reorderLevelKg    Float               @default(1000)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  inspections       QualityInspection[]
+  movements         InventoryMovement[]
+}
+
+model InventoryMovement {
+  id          String         @id @default(cuid())
+  batchId     String
+  batch       InventoryBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  type        String         // INBOUND | RESERVE | RELEASE | DISPATCH | ADJUSTMENT
+  quantityKg  Float
+  reference   String?
+  notes       String?
+  createdAt   DateTime       @default(now())
+}
+
+// 7. Quality Control Inspections
+model QualityInspection {
+  id                String         @id @default(cuid())
+  batchId           String
+  batch             InventoryBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  inspectorId       String?
+  inspector         User?          @relation(fields: [inspectorId], references: [id])
+  moisturePct       Float
+  foreignMatterPct  Float
+  colorAppearance   String
+  aflatoxinResult   String
+  pesticideResult   String
+  microbialResult   String
+  labReportUrl      String?
+  status            String         @default("PENDING") // PENDING | APPROVED | REJECTED
+  adminOverride     Boolean        @default(false)
+  notes             String?
+  inspectedAt       DateTime       @default(now())
+}
+
+// 8. Buyers
+model Buyer {
+  id              String        @id @default(cuid())
+  companyName     String
+  country         String
+  contactPerson   String
+  email           String
+  phone           String
+  shippingAddress String
+  billingAddress  String
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  orders          ExportOrder[]
+}
+
+// 9. Export Orders & Order Items
+model ExportOrder {
+  id             String      @id @default(cuid())
+  orderNumber    String      @unique
+  buyerId        String
+  buyer          Buyer       @relation(fields: [buyerId], references: [id])
+  currency       String      @default("USD")
+  totalValueUsd  Float
+  paymentStatus  String      @default("PENDING") // PENDING | PARTIAL | PAID | OVERDUE
+  status         String      @default("ORDER_CONFIRMED")
+  // ENQUIRY_RECEIVED | QUOTATION_SENT | ORDER_CONFIRMED | PROCESSING | QUALITY_INSPECTION | PACKAGING | READY_FOR_DISPATCH | DISPATCHED | COMPLETED | CANCELLED
+  orderDate      DateTime    @default(now())
+  dueDate        DateTime?
+  notes          String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  items          OrderItem[]
+  shipments      Shipment[]
+  payments       Payment[]
+  documents      Document[]
+}
+
+model OrderItem {
+  id          String      @id @default(cuid())
+  orderId     String
+  order       ExportOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product     @relation(fields: [productId], references: [id])
+  quantityKg  Float
+  unitPrice   Float
+  lineTotal   Float
+  grade       String
+}
+
+// 10. Containers & Shipments
+model Container {
+  id              String     @id @default(cuid())
+  containerNumber String     @unique
+  type            String     // 20ft Standard | 40ft High Cube | 40ft Reefer
+  tareWeightKg    Float
+  maxPayloadKg    Float
+  utilizationPct  Float
+  healthPct       Float      @default(92)
+  temperatureC    Float      @default(22)
+  humidityPct     Float      @default(48)
+  status          String     @default("ACTIVE") // ACTIVE | IN_TRANSIT | DELAYED | AT_PORT | DELIVERED
+  lastInspection  DateTime   @default(now())
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  shipments       Shipment[]
+}
+
+model Shipment {
+  id              String      @id @default(cuid())
+  shipmentCode    String      @unique
+  containerId     String
+  container       Container   @relation(fields: [containerId], references: [id])
+  orderId         String
+  order           ExportOrder @relation(fields: [orderId], references: [id])
+  shippingCompany String
+  vesselName      String
+  originPort      String
+  destinationPort String
+  destinationCountry String
+  departureDate   DateTime
+  eta             DateTime
+  actualArrival   DateTime?
+  cargoDescription String
+  cargoWeightKg   Float
+  status          String      @default("IN_TRANSIT")
+  // PREPARING | CONTAINER_STUFFING | DISPATCHED | AT_ORIGIN_PORT | LOADED_ON_VESSEL | IN_TRANSIT | ARRIVED_DEST_PORT | CUSTOMS_CLEARANCE | DELIVERED
+  progressPct     Int         @default(45)
+  trackingSource  String      @default("MANUAL") // MANUAL | API
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+}
+
+// 11. Payments
+model Payment {
+  id          String      @id @default(cuid())
+  orderId     String
+  order       ExportOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  amountUsd   Float
+  method      String      // WIRE_TRANSFER | LC | TT
+  status      String      @default("COMPLETED") // PENDING | COMPLETED | FAILED
+  reference   String?
+  paidAt      DateTime    @default(now())
+}
+
+// 12. Documents
+model Document {
+  id          String      @id @default(cuid())
+  orderId     String?
+  order       ExportOrder? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  type        String      // PROFORMA_INVOICE | COMMERCIAL_INVOICE | PACKING_LIST | COA | SHIPPING_INSTRUCTION | EXTERNAL_CERT
+  title       String
+  fileUrl     String
+  uploadedBy  String
+  createdAt   DateTime    @default(now())
+}
+
+// 13. Notifications & Activity Logs
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  severity  String   @default("INFO") // INFO | WARNING | SUCCESS | ERROR
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  entityId  String?
+  details   String
+  createdAt DateTime @default(now())
+}
+
+// 14. Public Website Enquiries
+model Enquiry {
+  id          String   @id @default(cuid())
+  name        String
+  company     String?
+  email       String
+  phone       String?
+  country     String?
+  productName String?
+  quantityMt  String?
+  message     String
+  status      String   @default("NEW") // NEW | CONTACTED | CONVERTED | ARCHIVED
+  createdAt   DateTime @default(now())
+}
